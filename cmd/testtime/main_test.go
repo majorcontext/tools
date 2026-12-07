@@ -119,3 +119,51 @@ func TestParallelismIsTestSecondsOverPackageSeconds(t *testing.T) {
 		t.Fatalf("parallelism = %+v, want one package with 6 test seconds and ratio 3", got)
 	}
 }
+
+func TestPackageFailurePrintsStrayOutputOfAPassedTest(t *testing.T) {
+	t.Parallel()
+	const p = `"Package":"example.com/p"`
+	cases := map[string]struct {
+		want  string
+		lines []string
+	}{
+		"output after the pass line": {"signal: killed", []string{
+			`{"Action":"output",` + p + `,"Test":"TestA","Output":"--- PASS: TestA (0.05s)\n"}`,
+			`{"Action":"pass",` + p + `,"Test":"TestA","Elapsed":0.05}`,
+			`{"Action":"output",` + p + `,"Test":"TestA","Output":"signal: killed\n"}`,
+			`{"Action":"pass",` + p + `,"Test":"TestA","Elapsed":0.05}`,
+			`{"Action":"fail",` + p + `,"Elapsed":1}`,
+		}},
+		"late pass without a pass line": {"panic: boom", []string{
+			`{"Action":"output",` + p + `,"Test":"TestB","Output":"=== CONT  TestB\n"}`,
+			`{"Action":"output",` + p + `,"Test":"TestB","Output":"panic: boom\n"}`,
+			`{"Action":"pass",` + p + `,"Test":"TestB","Elapsed":0.2}`,
+			`{"Action":"fail",` + p + `,"Elapsed":1}`,
+		}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var out strings.Builder
+			consume(strings.NewReader(strings.Join(c.lines, "\n")), &out)
+			if !strings.Contains(out.String(), c.want) {
+				t.Fatalf("output = %q, want %q printed", out.String(), c.want)
+			}
+		})
+	}
+}
+
+func TestPassedPackageDropsTheOutputOfPassedTests(t *testing.T) {
+	t.Parallel()
+	const p = `"Package":"example.com/p"`
+	stream := strings.Join([]string{
+		`{"Action":"output",` + p + `,"Test":"TestA","Output":"=== CONT  TestA\n"}`,
+		`{"Action":"pass",` + p + `,"Test":"TestA","Elapsed":0.2}`,
+		`{"Action":"pass",` + p + `,"Elapsed":1}`,
+	}, "\n")
+	var out strings.Builder
+	consume(strings.NewReader(stream), &out)
+	if out.Len() != 0 {
+		t.Fatalf("output = %q, want none", out.String())
+	}
+}

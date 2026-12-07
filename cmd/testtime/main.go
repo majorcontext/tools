@@ -120,6 +120,10 @@ func consume(in io.Reader, out io.Writer) *report {
 					_, _ = fmt.Fprint(out, text)
 				}
 			}
+			if ev.Action == "pass" && ev.Test != "" && !printedPass(held[key], ev.Test) {
+				pkgKey := ev.Package + "\x00"
+				held[pkgKey] = append(held[pkgKey], held[key]...)
+			}
 			delete(held, key)
 			if ev.Test == "" {
 				flushPackage(out, held, ev.Package, ev.Action == "fail")
@@ -133,6 +137,18 @@ func consume(in io.Reader, out io.Writer) *report {
 		rep.failed = true
 	}
 	return rep
+}
+
+// printedPass reports whether lines hold the result line of test. A pass event
+// without it is not the end of the test: test2json emits it late for the test
+// that holds the output of a killed binary, so that output must outlive it.
+func printedPass(lines []string, test string) bool {
+	for _, l := range lines {
+		if strings.HasPrefix(strings.TrimLeft(l, " "), "--- PASS: "+test+" ") {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *report) record(ev event) {
