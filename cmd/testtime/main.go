@@ -9,13 +9,13 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/majorcontext/tools/internal/modpath"
+	"go.majorcontext.com/tools/internal/modpath"
 	"io"
 	"os"
 	"sort"
 	"strings"
 
-	"github.com/majorcontext/tools/testcount"
+	"go.majorcontext.com/tools/testcount"
 )
 
 // modulePath is the path of the module in the working directory, which shortPackage strips from package paths.

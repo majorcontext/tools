@@ -7,7 +7,7 @@ import (
 
 	"bufio"
 	"fmt"
-	"github.com/majorcontext/tools/internal/modpath"
+	"go.majorcontext.com/tools/internal/modpath"
 	"go/ast"
 	"go/parser"
 	"go/token"

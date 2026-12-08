@@ -4,8 +4,8 @@ package main
 import (
 	"golang.org/x/tools/go/analysis/multichecker"
 
-	"github.com/majorcontext/tools/lint/paralleltests"
-	"github.com/majorcontext/tools/lint/wallclock"
+	"go.majorcontext.com/tools/lint/paralleltests"
+	"go.majorcontext.com/tools/lint/wallclock"
 )
 
 func main() { multichecker.Main(wallclock.Analyzer, paralleltests.Analyzer) }

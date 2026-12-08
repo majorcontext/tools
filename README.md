@@ -19,9 +19,9 @@ Go test and lint tools that the majorcontext repositories share.
 Add the commands as tool dependencies of a module, and run them with `go tool`:
 
 ```sh
-go get -tool github.com/majorcontext/tools/cmd/lint@latest
-go get -tool github.com/majorcontext/tools/cmd/testtime@latest
-go get -tool github.com/majorcontext/tools/cmd/leaklint@latest
+go get -tool go.majorcontext.com/tools/cmd/lint@latest
+go get -tool go.majorcontext.com/tools/cmd/testtime@latest
+go get -tool go.majorcontext.com/tools/cmd/leaklint@latest
 
 go tool lint ./...
 go test -race -count=1 -p 1 -json ./... | go tool testtime

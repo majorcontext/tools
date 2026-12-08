@@ -1,5 +1,4 @@
-// Deprecated: use go.majorcontext.com/tools instead.
-module github.com/majorcontext/tools
+module go.majorcontext.com/tools
 
 go 1.26.0
 
