@@ -2,9 +2,11 @@
 // of the denylist. The denylist comes from the environment variable
 // LEAK_DENYLIST, one term per line. The repository never holds the list.
 //
-// The file .leakallow lists, one lowercase sha256 in hex per line, the hash of a
-// path, a NUL byte and the exact text of a line of that file. A hit on a listed
-// line is skipped. Each hit of a file prints the hash that allows it.
+// The file .leakallow lists, one lowercase sha256 in hex per line, the hash of
+// the text that leaklint prints for the place (a file path, or "commit " and 12
+// hex digits of the sha), a NUL byte and the exact text of a line. A hit on a
+// listed line is skipped. Each hit of a file or a commit message prints the
+// hash that allows it.
 package main
 
 import (
@@ -146,7 +148,7 @@ func run(list string, ci bool) ([]hit, error) {
 		if len(c) < 40 {
 			continue
 		}
-		hits = append(hits, scan("commit "+string(c[:12]), c, terms, nil)...)
+		hits = append(hits, scan("commit "+string(c[:12]), c, terms, allowed)...)
 	}
 	return hits, nil
 }

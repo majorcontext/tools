@@ -53,4 +53,13 @@ func TestScanAllow(t *testing.T) {
 	if len(got) != 1 || got[0].hash != lineHash("x/y.rs", "build box drawing!") {
 		t.Errorf("an edited line was not reported with its hash: %v", got)
 	}
+	commit := "commit 0123456789ab"
+	allowed = parseAllow(lineHash(commit, "build box drawing"))
+	if got := scan(commit, text, terms, allowed); len(got) != 0 {
+		t.Errorf("an allowed commit line was reported: %v", got)
+	}
+	got = scan(commit, edited, terms, allowed)
+	if len(got) != 1 || got[0].hash != lineHash(commit, "build box drawing!") {
+		t.Errorf("an edited commit line was not reported with its hash: %v", got)
+	}
 }
