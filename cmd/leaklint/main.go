@@ -1,10 +1,16 @@
 // Command leaklint fails when a tracked file or a commit message holds a term
 // of the denylist. The denylist comes from the environment variable
 // LEAK_DENYLIST, one term per line. The repository never holds the list.
+//
+// The file .leakallow lists, one lowercase sha256 in hex per line, the hash of a
+// path, a NUL byte and the exact text of a line of that file. A hit on a listed
+// line is skipped. Each hit of a file prints the hash that allows it.
 package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,10 +18,28 @@ import (
 	"strings"
 )
 
+const allowFile = ".leakallow"
+
 type hit struct {
 	where string
 	line  int
 	term  string
+	hash  string
+}
+
+func lineHash(path, line string) string {
+	sum := sha256.Sum256([]byte(path + "\x00" + line))
+	return hex.EncodeToString(sum[:])
+}
+
+func parseAllow(list string) map[string]bool {
+	allowed := map[string]bool{}
+	for _, l := range strings.Split(list, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			allowed[strings.ToLower(l)] = true
+		}
+	}
+	return allowed
 }
 
 func isWord(b byte) bool {
@@ -60,11 +84,18 @@ func find(line string, terms []string) []string {
 	return out
 }
 
-func scan(where string, text []byte, terms []string) []hit {
+func scan(where string, text []byte, terms []string, allowed map[string]bool) []hit {
 	var hits []hit
 	for i, line := range strings.Split(string(text), "\n") {
+		var hash string
+		if allowed != nil {
+			hash = lineHash(where, line)
+			if allowed[hash] {
+				continue
+			}
+		}
 		for _, t := range find(line, terms) {
-			hits = append(hits, hit{where, i + 1, t})
+			hits = append(hits, hit{where, i + 1, t, hash})
 		}
 	}
 	return hits
@@ -87,14 +118,24 @@ func run(list string, ci bool) ([]hit, error) {
 	if err != nil {
 		return nil, err
 	}
+	var allowed map[string]bool
+	if data, err := os.ReadFile(allowFile); err == nil {
+		allowed = parseAllow(string(data))
+	}
+	if allowed == nil {
+		allowed = map[string]bool{}
+	}
 	var hits []hit
 	for i, name := range bytes.Split(bytes.TrimSuffix(names, []byte{0}), []byte{0}) {
-		hits = append(hits, scan(fmt.Sprintf("tracked path %d of git ls-files", i+1), name, terms)...)
+		if string(name) == allowFile {
+			continue
+		}
+		hits = append(hits, scan(fmt.Sprintf("tracked path %d of git ls-files", i+1), name, terms, nil)...)
 		data, err := os.ReadFile(string(name))
 		if err != nil || bytes.IndexByte(data, 0) >= 0 {
 			continue
 		}
-		hits = append(hits, scan(string(name), data, terms)...)
+		hits = append(hits, scan(string(name), data, terms, allowed)...)
 	}
 	log, err := git("log", "--no-merges", "--format=%H%n%an%n%ae%n%cn%n%ce%n%B%x01")
 	if err != nil {
@@ -105,9 +146,16 @@ func run(list string, ci bool) ([]hit, error) {
 		if len(c) < 40 {
 			continue
 		}
-		hits = append(hits, scan("commit "+string(c[:12]), c, terms)...)
+		hits = append(hits, scan("commit "+string(c[:12]), c, terms, nil)...)
 	}
 	return hits, nil
+}
+
+func hashNote(hash string) string {
+	if hash == "" {
+		return ""
+	}
+	return " (" + allowFile + " " + hash + ")"
 }
 
 func main() {
@@ -118,7 +166,7 @@ func main() {
 	}
 	terms := parseTerms(os.Getenv("LEAK_DENYLIST"))
 	for _, h := range hits {
-		fmt.Printf("%s:%d: denied term #%d\n", h.where, h.line, slices.Index(terms, h.term)+1)
+		fmt.Printf("%s:%d: denied term #%d%s\n", h.where, h.line, slices.Index(terms, h.term)+1, hashNote(h.hash))
 	}
 	if len(hits) > 0 {
 		os.Exit(1)

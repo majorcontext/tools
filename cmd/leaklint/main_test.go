@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -33,5 +34,23 @@ func TestRunEmptyList(t *testing.T) {
 	}
 	if _, err := run(" \n", false); err != nil {
 		t.Errorf("empty list failed outside CI: %v", err)
+	}
+}
+
+func TestScanAllow(t *testing.T) {
+	t.Parallel()
+	terms := parseTerms("box")
+	text := []byte("a\nbuild box drawing\nb")
+	allowed := parseAllow("\n" + strings.ToUpper(lineHash("x/y.rs", "build box drawing")) + "\n")
+	if got := scan("x/y.rs", text, terms, allowed); len(got) != 0 {
+		t.Errorf("an allowed line was reported: %v", got)
+	}
+	if got := scan("x/z.rs", text, terms, allowed); len(got) != 1 || got[0].line != 2 {
+		t.Errorf("the same line in another file was not reported once at line 2: %v", got)
+	}
+	edited := []byte("a\nbuild box drawing!\nb")
+	got := scan("x/y.rs", edited, terms, allowed)
+	if len(got) != 1 || got[0].hash != lineHash("x/y.rs", "build box drawing!") {
+		t.Errorf("an edited line was not reported with its hash: %v", got)
 	}
 }

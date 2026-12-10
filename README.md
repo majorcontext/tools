@@ -8,7 +8,7 @@ Go test and lint tools that the majorcontext repositories share.
 | `cmd/testtime` | Reads `go test -json` output and fails a package or test that passes its time or count budget in `testdata/test-time-budget.txt`. |
 | `cmd/review` | Reads a diff on standard input, asks a model to review it, and prints one finding per line. |
 | `cmd/ward-review` | A ward check that reviews the diff of a change: it reads `WARD_DIFF_FILE`, runs `review` with codex and then with claude only when codex fails, and prints `review unavailable: <reason>` and exits 1 when it cannot review. |
-| `cmd/leaklint` | Fails when a tracked file or path holds a term of the `LEAK_DENYLIST` environment variable. |
+| `cmd/leaklint` | Fails when a tracked file or path holds a term of the `LEAK_DENYLIST` environment variable. A line that `.leakallow` lists by hash is skipped. |
 | `lint/wallclock` | Refuses `time.Sleep` and `time.After` outside a `synctest` bubble. |
 | `lint/paralleltests` | Requires `t.Parallel()` in each top-level test, except the tests that `testdata/serial-tests.txt` lists. |
 | `testcount` | Counts the servers, schemas and processes that test helpers start, for `testtime`. |
