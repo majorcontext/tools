@@ -27,6 +27,8 @@ go tool lint ./...
 go test -race -count=1 -p 1 -json ./... | go tool testtime
 ```
 
+With `-time-warn`, `testtime` prints a test or a package that is over its time limit as a warning and does not fail for it. A count over its limit, a failed test and a stream that it cannot read still fail.
+
 Each command reads its files, such as `testdata/serial-tests.txt` and `testdata/test-time-budget.txt`, from the working directory, so run it from the module root. A module calls `testcount.Run` from the `TestMain` of each package whose helpers count, and `seams.CheckRepository(t, root)` from one test.
 
 ## Review

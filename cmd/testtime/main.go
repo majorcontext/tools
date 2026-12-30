@@ -1,6 +1,7 @@
 // Command testtime reads the output of go test -json on standard input, prints
 // the readable test log, and fails when a test or a package is slower than the
-// budget of testdata/test-time-budget.txt. Run it from the repository root.
+// budget of testdata/test-time-budget.txt. With -time-warn a time over the
+// budget is a warning, and a count over its limit or a failed test still fails. Run it from the repository root.
 // CI runs go test -p 1, so each package is timed alone.
 package main
 
@@ -50,6 +51,7 @@ func main() {
 	title := flag.String("title", "", "heading of the step summary")
 	job := flag.String("job", "", "job name; a package budget PATH@JOB beats PATH")
 	allowance := flag.Float64("time-allowance", 1, "factor of at least 1 that multiplies every time limit and no count, for a run on a sandbox slower than the reference")
+	timeWarn := flag.Bool("time-warn", false, "print a test or package that is over its time limit as a warning, and do not fail for it")
 	flag.Parse()
 	mod, err := modpath.Read(".")
 	if err != nil {
@@ -71,13 +73,16 @@ func main() {
 	budget.factor = factorFor(measured, budget.calibrate, *allowance)
 	rep.note = fmt.Sprintf("Calibration: %.3f s here, %.3f s on the reference runner, allowance %.2f, factor %.2f.", measured, budget.calibrate, *allowance, budget.factor)
 	fmt.Println("\ntesttime:", rep.note)
-	over := rep.check(budget, *job)
-	text := summary(*title, rep, over)
+	warned, over := rep.check(budget, *job, *timeWarn)
+	text := summary(*title, rep, warned, over)
 	fmt.Print("\n" + text)
 	if path := *summaryFile; path != "" {
 		if err := appendFile(path, text); err != nil {
 			fmt.Fprintln(os.Stderr, "testtime:", err)
 		}
+	}
+	for _, line := range warned {
+		fmt.Fprintln(os.Stderr, "testtime: warning: over budget:", line)
 	}
 	for _, line := range over {
 		fmt.Fprintln(os.Stderr, "testtime: over budget:", line)
@@ -178,19 +183,24 @@ func shortPackage(pkg string) string {
 
 // check compares every leaf test and every package with its budget. A test
 // with subtests is not a leaf: its time is the sum of the time of its parts.
-func (r *report) check(b *budget, job string) []string {
-	var over []string
+// With timeWarn a time over its limit is in warned, which does not fail the
+// run, because a time depends on the load of the host and a count does not.
+func (r *report) check(b *budget, job string, timeWarn bool) (warned, over []string) {
+	slow := &over
+	if timeWarn {
+		slow = &warned
+	}
 	for _, t := range r.tests {
 		if r.parents[t.pkg+"\x00"+t.name] {
 			continue
 		}
 		if limit := b.testLimit(t.pkg, t.name); t.elapsed > limit {
-			over = append(over, fmt.Sprintf("%s %s took %.1fs, budget %.1fs", t.pkg, t.name, t.elapsed, limit))
+			*slow = append(*slow, fmt.Sprintf("%s %s took %.1fs, budget %.1fs", t.pkg, t.name, t.elapsed, limit))
 		}
 	}
 	for _, p := range r.packages {
 		if limit := b.packageLimit(p.pkg, job); p.elapsed > limit {
-			over = append(over, fmt.Sprintf("package %s took %.1fs, budget %.1fs", p.pkg, p.elapsed, limit))
+			*slow = append(*slow, fmt.Sprintf("package %s took %.1fs, budget %.1fs", p.pkg, p.elapsed, limit))
 		}
 	}
 	for _, pkg := range sortedKeys(r.counts) {
@@ -200,7 +210,7 @@ func (r *report) check(b *budget, job string) []string {
 			}
 		}
 	}
-	return over
+	return warned, over
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -248,7 +258,7 @@ func appendFile(path, text string) error {
 	return f.Close()
 }
 
-func summary(title string, r *report, over []string) string {
+func summary(title string, r *report, warned, over []string) string {
 	if title == "" {
 		title = "Test time"
 	}
@@ -284,6 +294,9 @@ func summary(title string, r *report, over []string) string {
 	}
 	if r.note != "" {
 		fmt.Fprintf(&b, "\n%s\n", r.note)
+	}
+	for _, line := range warned {
+		fmt.Fprintf(&b, "\nWarning, over budget: %s\n", line)
 	}
 	for _, line := range over {
 		fmt.Fprintf(&b, "\nOver budget: %s\n", line)
