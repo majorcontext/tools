@@ -18,7 +18,7 @@ func TestParentWhoseSubtestsAllSkipIsNotALeaf(t *testing.T) {
 	}, "\n")
 	rep := consume(strings.NewReader(stream), io.Discard)
 	b := &budget{leaf: 10, pkgBase: 10, pkgs: map[string]float64{}}
-	_, over := rep.check(b, "", false)
+	over := rep.check(b, "")
 	if len(over) != 1 || !strings.Contains(over[0], "TestB") {
 		t.Fatalf("over = %q, want only TestB", over)
 	}
@@ -81,7 +81,7 @@ func TestCountsOverTheLimitFailThePackage(t *testing.T) {
 	var out strings.Builder
 	rep := consume(strings.NewReader(stream), &out)
 	b := &budget{leaf: 10, pkgBase: 10, pkgs: map[string]float64{}, counts: map[string]map[string]int{"default": {"servers": 2, "processes": 3}}}
-	_, over := rep.check(b, "", false)
+	over := rep.check(b, "")
 	if len(over) != 1 || !strings.Contains(over[0], "counted 4 processes, limit 3") || strings.Contains(out.String(), "testcount {") {
 		t.Fatalf("over = %q, output = %q, want only processes over and the count line held back", over, out.String())
 	}
@@ -165,26 +165,5 @@ func TestPassedPackageDropsTheOutputOfPassedTests(t *testing.T) {
 	consume(strings.NewReader(stream), &out)
 	if out.Len() != 0 {
 		t.Fatalf("output = %q, want none", out.String())
-	}
-}
-
-func TestTimeWarnTurnsOnlyATimeOverItsLimitIntoAWarning(t *testing.T) {
-	t.Parallel()
-	stream := strings.Join([]string{
-		`{"Action":"output","Package":"example.com/p","Output":"testcount {\"servers\":2}\n"}`,
-		`{"Action":"pass","Package":"example.com/p","Test":"TestSlow","Elapsed":11}`,
-		`{"Action":"pass","Package":"example.com/p","Elapsed":12}`,
-	}, "\n")
-	rep := consume(strings.NewReader(stream), io.Discard)
-	b := &budget{leaf: 10, pkgBase: 10, pkgs: map[string]float64{}, counts: map[string]map[string]int{"default": {"servers": 1}}}
-	if warned, over := rep.check(b, "", false); len(warned) != 0 || len(over) != 3 {
-		t.Fatalf("without the flag: warned = %q, over = %q, want 3 lines over", warned, over)
-	}
-	warned, over := rep.check(b, "", true)
-	if len(warned) != 2 || len(over) != 1 || !strings.Contains(over[0], "counted 2 servers") {
-		t.Fatalf("warned = %q, over = %q, want the 2 times warned and the count over", warned, over)
-	}
-	if text := summary("", rep, warned, over); !strings.Contains(text, "Warning, over budget: "+warned[0]) || !strings.Contains(text, "\nOver budget: "+over[0]) {
-		t.Fatalf("summary = %q, want the warning and the count", text)
 	}
 }
